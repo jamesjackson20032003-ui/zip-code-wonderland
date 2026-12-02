@@ -1,7 +1,6 @@
 import { CONFIG } from "./config";
 import { LEADERS, STIRNER } from "./leaders";
 import { TRAITS } from "./leaderTraits";
-import { DEV_COMMANDS } from "./devCommands";
 
 export interface GuideChapter { id: string; title: string; entries: { title: string; text: string }[] }
 const troops = (n: number) => `${(n * 1000).toLocaleString("en-US")} troops`;
@@ -82,14 +81,6 @@ export const GUIDE: GuideChapter[] = [
     { title: "Chat, connection and leaving", text: "Use Chat message and Send for room chat. A connecting/error state means a peer is not ready for synchronized play. Leave exits the room; a closed host room shows Return to game. Keep the host connected while playing. This guide explains room play without creating a room or inviting anyone automatically." },
   ] },
 ];
-
-export function toolsGuide(): GuideChapter {
-  return { id: "tools", title: "Tools & slash commands", entries: [
-    { title: "Open and use Tools", text: "Click the LANDGRAB title ten times within five seconds, then enter the Tools code. Access is remembered only in this browser tab. Once unlocked, Menu → Tools opens quick actions and this guide. Press / for a command or T for the console; Escape closes it. Tab completes commands and country names, and Up/Down recalls history. Quote multi-word country names." },
-    { title: "Online matches", text: "World commands are host-validated and applied to the shared simulation for every player. Solo-only commands are marked below; online game speed remains a host room setting. Tools are cheats, so use them only with the other players' agreement." },
-    ...DEV_COMMANDS.map((c) => ({ title: `${c.usage}${c.soloOnly ? " · solo" : ""}`, text: `${c.description} Example: ${c.example}${c.aliases?.length ? ` Aliases: ${c.aliases.map((a) => `/${a}`).join(", ")}.` : ""}` })),
-  ] };
-}
 
 export function searchGuide(query: string, chapters: GuideChapter[] = GUIDE): GuideChapter[] {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);

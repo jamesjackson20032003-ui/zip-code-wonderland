@@ -18,12 +18,18 @@ export function DevConsole({ game, actor, online, open, initial, onOpen, onClose
   const [historyAt, setHistoryAt] = useState(-1);
   const [suggestion, setSuggestion] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const openedOnce = useRef(false);
+  const wasOpen = useRef(false);
   const logRef = useRef<HTMLDivElement>(null);
   const serial = useRef(1);
   const stateRef = useRef(game); stateRef.current = game;
 
-  useEffect(() => { if (open && !openedOnce.current) { openedOnce.current = true; setDraft(initial); setSuggestion(""); requestAnimationFrame(() => inputRef.current?.focus()); } else if (open) requestAnimationFrame(() => inputRef.current?.focus()); }, [open, initial]);
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      if (initial) { setDraft(initial); setSuggestion(""); }
+      requestAnimationFrame(() => inputRef.current?.focus());
+    } else if (open) requestAnimationFrame(() => inputRef.current?.focus());
+    wasOpen.current = open;
+  }, [open, initial]);
   useEffect(() => { if (open) logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [lines, open]);
   useEffect(() => {
     if (!online) return;

@@ -39,6 +39,7 @@ import { readToolsUnlock, validToolsCode, writeToolsUnlock } from "@/game/toolsA
 import type { DevEffects } from "@/game/devCommands";
 const TimelapseModal = lazy(() => import("./TimelapseModal").then(m => ({ default: m.TimelapseModal })));
 const TutorialGuide = lazy(() => import("./TutorialGuide").then((m) => ({ default: m.TutorialGuide })));
+const ToolsGuide = lazy(() => import("./ToolsGuide").then((m) => ({ default: m.ToolsGuide })));
 const Multiplayer = lazy(() => import("./Multiplayer").then(m => ({ default: m.Multiplayer })));
 import { Switch } from "@/components/ui/switch";
 import { ChoiceSelect } from "@/components/ui/choice-select";
@@ -196,6 +197,7 @@ export function Game() {
   const recordingRef = useRef<TimelapseRecorder | null>(null);
   const [titleOpen, setTitleOpen] = useState(true);
   const [guideChapter, setGuideChapter] = useState<string | null>(null);
+  const [toolsGuideOpen, setToolsGuideOpen] = useState(false);
   const [tutorialVisible, setTutorialVisible] = useState(true);
   const [settingsTutorial, setSettingsTutorial] = useState(false);
   const [trainingTarget, setTrainingTarget] = useState<Lesson["target"]>(undefined);
@@ -225,22 +227,22 @@ export function Game() {
   const splitUnitRef = useRef<number | null>(null);
   const pendingSplitRef = useRef<number[]>([]);
   const pausedRef = useRef(false);
-  useEffect(() => { pausedRef.current = paused || replayOpen || menuOpen || customOpen || !!studio || (multiplayer && !onlineRef.current) || guideChapter !== null || titleOpen || toolsOpen || toolsUnlockOpen; }, [titleOpen, paused, replayOpen, menuOpen, customOpen, studio, multiplayer, guideChapter, toolsOpen, toolsUnlockOpen]);
+  useEffect(() => { pausedRef.current = paused || replayOpen || menuOpen || customOpen || !!studio || (multiplayer && !onlineRef.current) || guideChapter !== null || toolsGuideOpen || titleOpen || toolsOpen || toolsUnlockOpen; }, [titleOpen, paused, replayOpen, menuOpen, customOpen, studio, multiplayer, guideChapter, toolsGuideOpen, toolsOpen, toolsUnlockOpen]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target;
       const typing = target instanceof HTMLElement && (target.isContentEditable || !!target.closest("input, textarea, select"));
-      if (toolsUnlocked && !typing && !toolsUnlockOpen && !studio && !replayOpen && guideChapter === null && (!multiplayerRef.current || onlineRef.current)) {
+      if (toolsUnlocked && !typing && !toolsUnlockOpen && !studio && !replayOpen && guideChapter === null && !toolsGuideOpen && (!multiplayerRef.current || onlineRef.current)) {
         if (e.key === "/" || e.key.toLowerCase() === "t") { e.preventDefault(); openTools(e.key === "/" ? "/" : ""); return; }
       }
       if (e.key === "Escape" && toolsOpen) { e.preventDefault(); setToolsOpen(false); return; }
-      if (studio || replayOpen || (multiplayerRef.current && !onlineRef.current) || guideChapter !== null || typing) return;
+      if (studio || replayOpen || (multiplayerRef.current && !onlineRef.current) || guideChapter !== null || toolsGuideOpen || typing) return;
       if (e.key === "Escape") { if (leadersOpen) return; if (customOpen) setCustomOpen(false); else { setMenuTab("game"); setMenuOpen((v) => !v); } }
       else if (e.key === "p" || e.key === " ") { e.preventDefault(); setPaused((v) => !v); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [customOpen, studio, leadersOpen, guideChapter, replayOpen, toolsUnlocked, toolsOpen, toolsUnlockOpen]);
+  }, [customOpen, studio, leadersOpen, guideChapter, toolsGuideOpen, replayOpen, toolsUnlocked, toolsOpen, toolsUnlockOpen]);
   const [mapOpen, setMapOpen] = useState(false);
   useEffect(() => {
     if (!mapOpen) return;
@@ -1206,6 +1208,7 @@ export function Game() {
     initialTrainingView.current = null;
     setTutorialVisible(true);
     setGuideChapter(null);
+    setToolsGuideOpen(false);
     setLeadersOpen(false);
     setDefeatChoosing(false);
     setDefeatCountry(null);
@@ -1504,12 +1507,13 @@ export function Game() {
       {multiplayer && <Suspense fallback={<div className="absolute inset-0 z-[60] flex items-center justify-center bg-background">Connecting multiplayer…</div>}><Multiplayer onSession={handleSession} onGuide={() => setGuideChapter("multiplayer")} onClose={() => { const wasOnline = !!onlineRef.current; setOnline(null); setMultiplayer(false); if (wasOnline) { gameRef.current = null; setLoading("Loading"); setGameKey((k) => k + 1); } const url = new URL(window.location.href); url.searchParams.delete("room"); window.history.replaceState(null, "", url); }} /></Suspense>}
       {(settingsTutorial || (scenario.id === "tutorial" && tutorialVisible)) && !loading && phase !== "lost" && !multiplayer && <div className={menuOpen || mapOpen || leadersOpen || customOpen || studio || diplomacy ? "hidden" : "contents"}><TutorialTracker key={`${gameKey}-${settingsTutorial ? "settings" : "map"}`} {...(settingsTutorial ? { lessons: SETTINGS_LESSONS } : {})} readGame={readTrainingGame} readSignals={readTrainingSignals} onPause={explainTraining} onTarget={targetTraining} onSettings={openTrainingSettings} onGuide={setGuideChapter} onClose={() => { if (settingsTutorial) setSettingsTutorial(false); else setTutorialVisible(false); }} /></div>}
       {guideChapter !== null && <Suspense fallback={<div className="fixed inset-0 z-[110] grid place-items-center bg-background/90">Opening guide…</div>}><TutorialGuide chapter={guideChapter} onClose={() => setGuideChapter(null)} onTraining={() => void startTraining()} /></Suspense>}
+      {toolsGuideOpen && <Suspense fallback={<div className="fixed inset-0 z-[110] grid place-items-center bg-background/90">Opening Tools reference…</div>}><ToolsGuide online={!!online} onClose={() => setToolsGuideOpen(false)} onTry={(cmd) => { setToolsGuideOpen(false); openTools(cmd); }} /></Suspense>}
 
       {customOpen && gameRef.current && (
         <CustomizePanel game={gameRef.current} onChanged={() => { bridgeRepaint.current = true; customizationRevision.current++; setHover(null);  }} onClose={() => setCustomOpen(false)}
           onChangeCountry={(id) => { const g = gameRef.current; if (!g) return; const err = switchCountry(g, id); if (err) { toast(err); return; } setSelected(null); setDiplomacy(null); bridgeRepaint.current = true; customizationRevision.current++; focusCountry(0); setCustomOpen(false);  toast(`You now play as ${g.empires[0].name}`); }} />
       )}
-      {titleOpen && !menuOpen && !mapOpen && !multiplayer && !studio && guideChapter === null && (
+      {titleOpen && !menuOpen && !mapOpen && !multiplayer && !studio && guideChapter === null && !toolsGuideOpen && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-md">
           <div className="flex w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-2 text-center">
             <h1 className="mb-1 cursor-default text-5xl font-black tracking-[0.2em]" onClick={clickToolsTitle}>LANDGRAB</h1>
@@ -1543,7 +1547,7 @@ export function Game() {
           )}
         </div>
       )}
-      {toolsUnlocked && <DevConsole game={gameRef.current} actor={ME} online={online} open={toolsOpen} initial={toolsInitial} onOpen={openTools} onClose={() => setToolsOpen(false)} onGuide={() => { setToolsOpen(false); setGuideChapter("tools"); }} onEffects={applyDevEffects} />}
+      {toolsUnlocked && <DevConsole game={gameRef.current} actor={ME} online={online} open={toolsOpen} initial={toolsInitial} onOpen={openTools} onClose={() => setToolsOpen(false)} onGuide={() => { setToolsOpen(false); setToolsGuideOpen(true); }} onEffects={applyDevEffects} />}
       {toolsUnlockOpen && <div className="absolute inset-0 z-[130] flex items-center justify-center bg-background/80 p-4 backdrop-blur-md">
         <form role="dialog" aria-modal="true" aria-labelledby="tools-unlock-title" className="hud-panel flex w-80 max-w-full flex-col gap-3 p-5" onSubmit={(e) => { e.preventDefault(); unlockTools(); }}>
           <div className="flex items-center gap-2"><Terminal className="text-primary" /><h2 id="tools-unlock-title" className="text-lg font-semibold">Tools</h2></div>
@@ -1582,8 +1586,7 @@ export function Game() {
                 {(settingsTutorial || (scenario.id === "tutorial" && tutorialVisible)) && <Button variant="secondary" onClick={() => setMenuOpen(false)}><GraduationCap />Return to lesson</Button>}
                 <Button variant="outline" onClick={() => { setMenuOpen(false); setGuideChapter("basics"); }}><BookOpen />Game guide</Button>
                 <Button variant="outline" onClick={() => { setMenuOpen(false); setGuideChapter("settings"); }}><BookOpen />Settings guide</Button>
-                {toolsUnlocked && <Button variant="outline" onClick={() => { setMenuOpen(false); setGuideChapter("tools"); }}><Terminal />Tools guide</Button>}
-            </> : menuTab === "tools" ? <ToolsPanel game={gameRef.current} online={!!online} onCommand={openTools} onGuide={() => { setMenuOpen(false); setGuideChapter("tools"); }} /> : <>
+            </> : menuTab === "tools" ? <ToolsPanel game={gameRef.current} online={!!online} onCommand={openTools} onGuide={() => { setMenuOpen(false); setToolsGuideOpen(true); }} /> : <>
               <input aria-label="Search settings" placeholder="Search settings…" value={sQuery} onChange={(e) => setSQuery(e.target.value)} className="rounded-md border border-border bg-background px-2 py-1 text-sm" />
               {!sQuery && <div className="grid grid-cols-4 gap-1" role="tablist" aria-label="Settings sections">{(["game", "map", "military", "advanced"] as const).map((t) => <Button key={t} size="sm" role="tab" aria-selected={sTab === t} className="px-1 text-[11px] capitalize" variant={sTab === t ? "default" : "outline"} onClick={() => { setSTab(t); try { localStorage.setItem("settingsTab", t); } catch { /* ignore */ } }}>{t}</Button>)}</div>}
               {!online && sTab === "game" && !sQuery && <>
