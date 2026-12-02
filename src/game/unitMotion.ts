@@ -1,0 +1,80 @@
+/** Confirmed waypoints only: rendering runs on browser time, never advances combat. */
+export interface MotionPoint { x: number; y: number }
+interface Waypoint extends MotionPoint { at: number }
+interface Track { tick: number; lastAt: number; points: Waypoint[] }
+
+export class UnitMotion {
+  private tracks = new Map<string, Track>();
+  private tick = -1;
+  private world: object | null = null;
+  /** A short playback buffer absorbs packet jitter; never predicts unconfirmed movement. */
+  constructor(private readonly delay = 100) {}
+
+  begin(world: object, tick: number) {
+    if (this.world !== world || tick < this.tick) this.tracks.clear();
+    this.world = world;
+    this.tick = tick;
+  }
+
+  sampleGrid(key: string, tick: number, now: number, cell: number, width: number, cells?: ArrayLike<number>, cursor?: number): MotionPoint {
+    const point = (c: number) => ({ x: c % width + 0.5, y: Math.floor(c / width) + 0.5 });
+    const track = this.tracks.get(key), last = track?.points[track.points.length - 1];
+    let route: MotionPoint[] | undefined;
+    if (track && last && track.tick !== tick && cells && cursor !== undefined) {
+      const from = Math.floor(last.y) * width + Math.floor(last.x);
+      const end = Math.min(cursor, cells.length - 1);
+      if (cells[end] === cell) {
+        // Only already traversed cells; never read ahead into an unconfirmed march.
+        for (let i = end - 1; i >= Math.max(0, end - 64); i--) {
+          if (cells[i] !== from) continue;
+          route = [];
+          for (let j = i + 1; j <= end; j++) {
+            const c = cells[j];
+            if (c !== undefined) route.push(point(c));
+          }
+          break;
+        }
+      }
+    }
+    return this.sample(key, tick, now, point(cell), route);
+  }
+
+  sample(key: string, tick: number, now: number, target: MotionPoint, route?: readonly MotionPoint[]): MotionPoint {
+    let track = this.tracks.get(key);
+    if (!track || now === 0) {
+      track = { tick, lastAt: now, points: [{ ...target, at: now }] };
+      this.tracks.set(key, track);
+      return target;
+    }
+    const last = track.points[track.points.length - 1];
+    if (!last) return target;
+    if (tick !== track.tick) {
+      // Teleports/recovery snapshots must not draw a column crossing unrelated land.
+      if (Math.hypot(last.x - target.x, last.y - target.y) > 40) {
+        track.points = [{ ...target, at: now }];
+      } else {
+        const steps = route?.length ? route : [target];
+        const start = track.lastAt;
+        for (let i = 0; i < steps.length; i++) {
+          const point = steps[i];
+          if (point) track.points.push({ ...point, at: start + (now - start) * (i + 1) / steps.length });
+        }
+        // Bounded history even when a tab is suspended or routes are unexpectedly large.
+        if (track.points.length > 128) track.points.splice(0, track.points.length - 128);
+      }
+      track.tick = tick;
+      track.lastAt = now;
+    }
+    const time = now - this.delay;
+    while (track.points.length > 2 && (track.points[1]?.at ?? Infinity) <= time) track.points.shift();
+    const a = track.points[0], b = track.points[1];
+    if (!a) return target;
+    if (!b) return a;
+    const f = Math.max(0, Math.min(1, (time - a.at) / Math.max(1, b.at - a.at)));
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+  }
+
+  retain(keys: ReadonlySet<string>) {
+    for (const key of this.tracks.keys()) if (!keys.has(key)) this.tracks.delete(key);
+  }
+}
