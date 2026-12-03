@@ -3,6 +3,7 @@
 // advance as waves ordered by friendly-neighbor count, strength ratios decide
 // speed and breakthroughs, and
 // fleets carry troops across any distance of open water.
+import { stepToolsStatuses, toolsAiFrozen, toolsRecruitment, type ToolsStatus } from "./extraDevCommands";
 import { labelsFromGrid, type LabelTarget } from "./gridAnalysis";
 import { allocateAttack, canAffordWar, createTreasury, ensure, onCityCaptured, outOfCoins, stepTreasury, type TreasuryState } from "./treasury";
 import { LAND, type Terrain } from "./terrain";
@@ -31,6 +32,7 @@ import { initializeDemography, transferPopulation, displacePopulation, tickPopul
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export interface Empire {
+  toolsStatus?: ToolsStatus;
   id: number;
   /** Chaos revolution birth: parent country and tick (splinters wait a year). */
   revolt?: { parent: number; tick: number };
@@ -93,6 +95,7 @@ export interface Front {
 }
 
 export interface Offensive {
+  toolsHeld?: boolean;
   id: number;
   from: number;
   target: number; // owner id, or -1 for open land
@@ -2322,7 +2325,7 @@ function* tickEconomy(s: GameState): Generator<void, void> {
     if (e.demilitarizedUntil !== undefined && s.tick > e.demilitarizedUntil) { delete e.demilitarizedUntil; delete e.troopCapFactor; }
     const cap = capOf(e);
     const add = (e.populationCap ? 0.1 + armyPopulation(e) * 0.03 : 1 + e.cells * 0.06) * Math.max(0.05, 1 - e.troops / cap);
-    let gain = add * cityOperationsMultiplier(s, e.id, CONFIG.capitalRecruitmentMult) * rulerRecruitMult(s, e.id);
+    let gain = add * cityOperationsMultiplier(s, e.id, CONFIG.capitalRecruitmentMult) * rulerRecruitMult(s, e.id) * toolsRecruitment(s, e);
     gain = recruitmentReparations(s, e.id, gain);
     const lord = s.overlord?.get(e.id);
     if (lord !== undefined && E[lord]?.alive) { const tribute = gain * CONFIG.puppetTribute; gain -= tribute; E[lord].troops = Math.min(capOf(E[lord]), E[lord].troops + tribute); }
@@ -2330,13 +2333,14 @@ function* tickEconomy(s: GameState): Generator<void, void> {
   }
   if (s.proposals?.size) expireProposals(s);
   recoverTrust(s);
+  stepToolsStatuses(s);
   // fleets
   for (const f of s.fleets) if (f.troops >= 0) fleetTick(s, f);
   s.fleets = s.fleets.filter((f) => f.troops >= 0 && E[f.empire].alive);
   // AI. The shared border scan is refreshed first, in slices, rather than inside one decision.
-  if (E.some((e) => e.alive && !e.isPlayer && e.cells > 0 && s.tick >= e.nextThink)) { yield* borderScanSteps(s); yield* neighborSteps(s); }
+  if (E.some((e) => e.alive && !e.isPlayer && !toolsAiFrozen(s, e) && e.cells > 0 && s.tick >= e.nextThink)) { yield* borderScanSteps(s); yield* neighborSteps(s); }
   for (const e of E)
-    if (e.alive && !e.isPlayer && e.cells > 0 && s.tick >= e.nextThink) {
+    if (e.alive && !e.isPlayer && !toolsAiFrozen(s, e) && e.cells > 0 && s.tick >= e.nextThink) {
       e.nextThink = s.tick + 6 + ((Math.random() * 10) | 0);
       aiWarfare(s, e.id);
       aiMissiles(s, e.id);
@@ -2347,7 +2351,7 @@ function* tickEconomy(s: GameState): Generator<void, void> {
   for (const o of [...s.offensives]) {
     if (o.target < 0) continue; // open-land expansion, not a war
     const e = E[o.from];
-    if (!e || e.isPlayer || !e.alive) continue;
+    if (!e || e.isPlayer || !e.alive || toolsAiFrozen(s, e)) continue;
     const wr = weariness(s, o.from, o.target);
     if (s.tick - o.startTick < wr.grace || godWarLocked(s, o.from, o.target)) continue;
     if (Math.random() < wr.chance * (1.2 - e.personality.aggression)) {
@@ -2368,7 +2372,7 @@ function tickTokenPeace(s: GameState) {
   {
     for (const [k, started] of [...s.wars]) {
       const a = Math.floor(k / 4096), b = k % 4096;
-      if (E[a]?.isPlayer || E[b]?.isPlayer || godWarLocked(s, a, b)) continue;
+      if (E[a]?.isPlayer || E[b]?.isPlayer || E[a]?.toolsStatus?.frozen || E[b]?.toolsStatus?.frozen || godWarLocked(s, a, b)) continue;
       const wr = weariness(s, a, b);
       if (s.tick - started >= wr.grace && Math.random() < wr.chance) endWar(s, a, b);
     }
@@ -2382,7 +2386,7 @@ function tickFlowEconomy(s: GameState) {
     stepTreasury(s);
     for (const [k, started] of s.wars) {
       const a = Math.floor(k / 4096), b = k % 4096;
-      if (E[a]?.isPlayer || E[b]?.isPlayer) continue;
+      if (E[a]?.isPlayer || E[b]?.isPlayer || E[a]?.toolsStatus?.frozen || E[b]?.toolsStatus?.frozen) continue;
       const wr = weariness(s, a, b);
       if (s.tick - started >= wr.grace && (outOfCoins(s, a, b) || (wr.grace < CONFIG.warWearinessTicks && Math.random() < wr.chance))) godPeace(s, a, b);
     }

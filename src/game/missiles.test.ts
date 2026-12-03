@@ -137,35 +137,25 @@ describe("nuclear warheads", () => {
     expect(missileState(s).craters[0]?.cell).toBe(target);
     expect(s.t.terrain[target]).toBe(SEA);
   });
-  it("does not charge deployed troops or consume funds on an invalid target", () => {
-    const s = game();
-    s.empires[0].cells = 1000; s.empires[0].troops = 4999;
+  it("needs no troops and never consumes reserve or deployed troops", () => {
+    const s = game(); s.empires[0].troops = 0;
     s.offensives.push({ id: 1, from: 0, troops: 10000 } as never);
-    expect(launchNuke(s, 0, 30)).toBe("Need 5,000,000 troops");
-    s.empires[0].troops = 5000;
-    expect(launchNuke(s, 0, s.capital[0])).toBe("Treaty partners cannot be targeted");
-    expect(s.empires[0].troops).toBe(5000);
-    expect(missileState(s).inFlight).toHaveLength(0);
-  });
-  it("costs exactly 5,000,000 troops and has a blast exactly 10 times the normal radius", () => {
-    const s = game(), target = 5 * 40 + 30;
-    expect(CONFIG.missiles.nukeCost * 1000).toBe(5_000_000);
-    expect(missileReach(s).nukeBlastRadius).toBe(missileReach(s).blastRadius * 10);
-    s.empires[0].cells = 1000; s.empires[0].troops = CONFIG.missiles.nukeCost - 1;
-    expect(launchNuke(s, 0, target)).toBe("Need 5,000,000 troops");
-    expect(s.empires[0].troops).toBe(CONFIG.missiles.nukeCost - 1);
-    s.empires[0].troops = CONFIG.missiles.nukeCost;
-    const missile = launchNuke(s, 0, target);
-    expect(typeof missile).not.toBe("string");
+    expect(typeof launchNuke(s, 0, 30)).not.toBe("string");
     expect(s.empires[0].troops).toBe(0);
-    expect(typeof missile !== "string" && missile.kind).toBe("nuke");
+    expect(s.offensives[0]?.troops).toBe(10000);
+    expect(launchNuke(s, 0, -1)).toBe("Off the map");
   });
-  it("lets a country whose troop cap is below 5,000,000 fire for 90% of its cap", () => {
-    const s = game(); s.empires[0].cells = 10; s.empires[0].troops = 1000;
-    const price = nukePrice(s, 0);
-    expect(price).toBe(Math.floor((50 + 10 * 25) * 0.9));
-    expect(typeof launchNuke(s, 0, 5 * 40 + 30)).not.toBe("string");
-    expect(s.empires[0].troops).toBe(1000 - price);
+  it("allows own and allied targets and keeps the 10x nuclear radius", () => {
+    const s = withFoe(); s.allies.add(1); s.empires[0].troops = 0;
+    expect(typeof launchNuke(s, 0, s.capital[0])).not.toBe("string");
+    expect(typeof launchNuke(s, 0, 230)).not.toBe("string");
+    expect(missileReach(s).nukeBlastRadius).toBe(missileReach(s).blastRadius * 10);
+    expect(s.empires[0].troops).toBe(0);
+  });
+  it("has zero price regardless of troop cap", () => {
+    const s = game(); s.empires[0].cells = 10; s.empires[0].troops = 0;
+    expect(nukePrice(s, 0)).toBe(0);
+    expect(typeof launchNuke(s, 0, 230)).not.toBe("string");
   });
 
   it("makes the normal-radius land core unclaimed while preserving ownership outside it", () => {

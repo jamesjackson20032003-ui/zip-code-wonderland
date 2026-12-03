@@ -1,4 +1,5 @@
 import { CONFIG } from "./config";
+import { toolsAiFrozen } from "./extraDevCommands";
 import { flowNeighbors, flowPassable } from "./flow";
 import type { GameState, Offensive } from "./state";
 import { splitDivision, tokenDefense } from "./tokens";
@@ -100,7 +101,7 @@ export function tokenAI(s: GameState, random: () => number) {
   const next = state.aiNext ??= {};
   for (const o of s.offensives) {
     const e = s.empires[o.from];
-    if (!e?.alive || e.isPlayer || o.target < 0) continue;
+    if (!e?.alive || e.isPlayer || toolsAiFrozen(s, e) || o.target < 0) continue;
     if ((next[o.id] ?? 0) > s.tick) continue;
     next[o.id] = s.tick + CONFIG.tokens.aiThinkTicks + Math.floor(random() * CONFIG.tokens.aiThinkJitter);
     if (random() < CONFIG.tokens.aiMistake) continue;

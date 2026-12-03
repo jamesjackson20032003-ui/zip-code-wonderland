@@ -87,10 +87,29 @@ function fire(s: GameState, by: number, target: number, from: number, kind: Miss
   return missile;
 }
 
-/** 5,000,000 troops, or 90% of the most this country can ever hold when its troop cap is smaller — otherwise small countries could never afford one. */
-export function nukePrice(s: GameState, by: number): number {
-  const e = s.empires[by];
-  return e ? Math.max(CONFIG.missiles.cost, Math.min(CONFIG.missiles.nukeCost, Math.floor(capOf(e) * 0.9))) : CONFIG.missiles.nukeCost;
+/** Nuclear launches never consume troops. */
+export function nukePrice(_s: GameState, _by: number): number { return 0; }
+/** Nuclear targets may be any map cell, including own land, allies and water. */
+export function nukeBlock(s: GameState, by: number, target: number): string | null {
+  if (s.phase !== "play" || !s.empires[by]?.alive) return "Game not running";
+  if (s.noMissiles) return "Missiles are off in this game";
+  if (!Number.isInteger(target) || target < 0 || target >= s.owner.length) return "Off the map";
+  if (launchCell(s, by) < 0) return "No capital to launch from";
+  return null;
+}
+/** Free Tools barrage; bounded to protect the match from accidental enormous allocations. */
+export function launchToolsMissiles(s: GameState, by: number, target: number, count: number): Missile[] | string {
+  if (!Number.isInteger(count) || count < 1 || count > 1000) return "Choose 1–1000 missiles";
+  const owner = s.empires[by]?.alive ? by : s.empires.find(e => e.alive && e.cells > 0)?.id;
+  if (owner === undefined) return "No launch country available";
+  const block = nukeBlock(s, owner, target); if (block) return block;
+  const out: Missile[] = [], ms = missileState(s), from = launchCell(s, owner), w = s.t.w;
+  const distance = Math.hypot(from % w - target % w, Math.floor(from / w) - Math.floor(target / w));
+  for (let i = 0; i < count; i++) {
+    const missile: Missile = { id: ms.nextId++, owner, from, target, kind: "conventional", launchTick: s.tick, impactTick: s.tick + Math.max(1, Math.ceil(distance / missileReach(s).cellsPerTick)) };
+    ms.inFlight.push(missile); out.push(missile);
+  }
+  return out;
 }
 
 /** Launch a missile from the empire's capital at a target cell. Returns the missile or an error message. */
@@ -104,7 +123,7 @@ export function launchMissile(s: GameState, by: number, target: number, fromCell
 
 /** Launch a nuclear warhead. SAM interception works exactly as for conventional missiles. */
 export function launchNuke(s: GameState, by: number, target: number): Missile | string {
-  const block = launchBlock(s, by, target, undefined, 1, nukePrice(s, by));
+  const block = nukeBlock(s, by, target);
   if (block) return block;
   const missile = fire(s, by, target, launchCell(s, by), "nuke");
   msg(s, `${s.empires[by].name} launches a nuclear warhead`);

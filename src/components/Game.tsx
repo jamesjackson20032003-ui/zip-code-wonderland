@@ -48,7 +48,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { toast } from "sonner";
 import type { OnlineSession } from "@/multiplayer/session";
 import { buildForts, foundTown } from "@/game/warfare";
-import { buildSam, buildSilo, launchBlock, launchMissile, launchNuke, nukePrice, setAutoMissiles } from "@/game/missiles";
+import { buildSam, buildSilo, launchBlock, launchMissile, launchNuke, nukeBlock, setAutoMissiles } from "@/game/missiles";
 import { Crown, Eye, Flame, Pause, Layers, Menu, Map as MapIcon, Play, RotateCcw, Sparkles, X, PenTool, BookOpen, GraduationCap, Users, Terminal } from "lucide-react";
 
 // The studio is large (editor, flag creator, symbol library): loaded only when opened.
@@ -1002,7 +1002,7 @@ export function Game() {
         const owner = g.owner[cell];
         if (aimRef.current) {
           const nuke = aimRef.current === "nuke";
-          const blocked = launchBlock(g, meRef.current, cell, undefined, 1, nuke ? nukePrice(g, meRef.current) : CONFIG.missiles.cost);
+          const blocked = nuke ? nukeBlock(g, meRef.current, cell) : launchBlock(g, meRef.current, cell);
           if (blocked) { setMsg(blocked); toast(blocked); return; }
           mark(cell, nuke ? "Nuke ordered" : "Missile ordered");
           session.send(nuke ? { type: "nuke", cell } : { type: "missile", cell });
@@ -1474,14 +1474,10 @@ export function Game() {
             <Button variant={aiming === "nuke" ? "default" : "outline"} disabled={phase !== "play"} aria-pressed={aiming === "nuke"} onClick={() => {
               const g = gameRef.current;
               if (!g) return;
-              if (aiming !== "nuke" && (g.empires[ME]?.troops ?? 0) < nukePrice(g, ME)) {
-                setMsg(`Need ${(nukePrice(g, ME) * 1000).toLocaleString("en-US")} available troops; deployed armies cannot fund a nuke`);
-                return;
-              }
               const next = aiming === "nuke" ? false : "nuke" as const;
               aimRef.current = next; uiRef.current.aim = null; setAiming(next);
               if (next) setMsg("Choose a nuke target");
-            }} className="h-auto min-w-0 truncate px-1.5 py-1 text-[10px] font-semibold uppercase">{aiming === "nuke" ? "Cancel nuke" : `Nuke (${((gameRef.current ? nukePrice(gameRef.current, ME) : CONFIG.missiles.nukeCost) * 1000).toLocaleString("en-US")})`}</Button>
+            }} className="h-auto min-w-0 truncate px-1.5 py-1 text-[10px] font-semibold uppercase">{aiming === "nuke" ? "Cancel nuke" : "Nuke (free)"}</Button>
             <button disabled={phase !== "play"} aria-pressed={autoMissiles} onClick={() => { const g = gameRef.current; if (!g) return; const next = !autoMissiles; if (onlineRef.current) onlineRef.current.send({ type: "autoMissiles", on: next }); else { setAutoMissiles(g, 0, next);  } setAutoMissilesUi(next); }} className={`truncate rounded-md border px-1.5 py-1 text-[10px] font-semibold uppercase tracking-wide disabled:opacity-40 ${autoMissiles ? "border-primary bg-primary text-primary-foreground" : "border-border hover:text-primary"}`}>Auto {autoMissiles ? "on" : "off"}</button>
           </div>
           </>)}

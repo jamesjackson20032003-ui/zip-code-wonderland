@@ -47,7 +47,7 @@ export function applyAction(s: GameState, id: number, raw: unknown): string {
   switch(a.type) {
     case 'tools': {
       if (!a.command?.startsWith('/')) return 'Invalid Tools command';
-      if (s.noMissiles && /^\/nuke(?:\s|$)/i.test(a.command)) return 'Missiles are off in this game';
+      if (s.noMissiles && /^\/(?:nuke|missile|bombard)(?:\s|$)/i.test(a.command)) return 'Missiles are off in this game';
       return executeDevCommand(s, id, a.command, { online: true }).text;
     }
     case 'peaceConference': return a.target === undefined || !a.terms ? 'Choose peace terms' : signPeace(s, id, a.target, a.terms);

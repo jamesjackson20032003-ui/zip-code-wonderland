@@ -325,7 +325,7 @@ function neighbours(s: GameState, c: number) {
   }
   return count;
 }
-function moveCivilians(s: GameState, from: number, to: number, amount: number) {
+export function moveCivilians(s: GameState, from: number, to: number, amount: number) {
   const d = s.demography;
   if (!d || amount <= 0 || !civilianLand(s, to)) return;
   amount = Math.min(amount, d.people[from] ?? 0);

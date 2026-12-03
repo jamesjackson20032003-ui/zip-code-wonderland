@@ -1,5 +1,6 @@
 // Optional, bounded chaos scheduler. Deadlines follow country objects through player-ID swaps.
 import { CONFIG } from "./config";
+import { toolsAiFrozen } from "./extraDevCommands";
 import { COUNTRY_LIMIT, chaosIdentity, hasLibraryFlag, chaosPersonalName, canAddCountry } from "./chaosIdentity";
 import { godRevolt } from "./cultures";
 import { breakTreaty, proposeTreaty, warsOf } from "./alliances";
@@ -23,7 +24,7 @@ export function stepChaos(s: GameState, random = Math.random) {
     clock = { countries: new Map(), treaties: new Map(), war: s.tick + 25, named: new WeakMap() };
     clocks.set(s, clock);
   }
-  const countries = s.empires.filter((e) => e.alive && e.cells > 0 && !e.isPlayer);
+  const countries = s.empires.filter((e) => e.alive && e.cells > 0 && !e.isPlayer && !toolsAiFrozen(s, e));
   const eligible = countries.filter((e) => realmOf(s, e.id) === e.id);
   for (const e of clock.countries.keys()) if (!e.alive || e.isPlayer || e.cells <= 0) clock.countries.delete(e);
   let revolted = false;
@@ -56,7 +57,7 @@ export function stepChaos(s: GameState, random = Math.random) {
   const current = new Set<string>();
   for (const key of new Set([...s.allies, ...s.naps, ...s.defensivePacts])) {
     const a = s.empires[Math.floor(key / 4096)], b = s.empires[key % 4096];
-    if (!a || !b || a.isPlayer || b.isPlayer || !a.alive || !b.alive) continue;
+    if (!a || !b || a.isPlayer || b.isPlayer || !a.alive || !b.alive || toolsAiFrozen(s, a) || toolsAiFrozen(s, b)) continue;
     const identity = `${a.id}:${b.id}`;
     current.add(identity);
     const treaty = clock.treaties.get(identity);

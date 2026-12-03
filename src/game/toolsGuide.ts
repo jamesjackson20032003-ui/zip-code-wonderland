@@ -8,7 +8,7 @@ export const TOOLS_OVERVIEW: ToolsTip[] = [
   {
     title: "Unlock & console keys",
     keys: ["/", "T", "Tab", "↑/↓", "Esc"],
-    text: "Click the LANDGRAB title ten times within five seconds and enter the Tools code. Access lasts for this browser tab only. Press / for a command, T for the console, Tab to complete commands or country names, Up/Down for history, and Esc to close. Quote multi-word country names.",
+    text: "Click the LANDGRAB title ten times within five seconds and enter the Tools code. Access lasts for this browser tab only. Press / for a command, T for the console, Tab to complete commands or country names, Up/Down for history, and Esc to close. Use underscores for multi-word country names, such as Training_Realm.",
   },
   {
     title: "Shared vs solo commands",
@@ -18,10 +18,12 @@ export const TOOLS_OVERVIEW: ToolsTip[] = [
 
 const GROUP_DEFS: { id: string; title: string; blurb: string; names: string[] }[] = [
   { id: "console", title: "Console & info", blurb: "Inspect the match and manage console output.", names: ["help", "clear", "list", "stats", "refresh"] },
-  { id: "military", title: "Resources & military", blurb: "Adjust manpower, treasury, readiness, forts and strikes.", names: ["troops", "coins", "heal", "forts", "nuke"] },
-  { id: "territory", title: "Territory & borders", blurb: "Redraw borders, subjects, revolts and control.", names: ["annex", "tag", "puppet", "liberate", "balkanize", "cleanborders", "revolt"] },
-  { id: "diplomacy", title: "Diplomacy & treaties", blurb: "Force wars, peace, alliances and AI acceptance.", names: ["war", "peace", "ally", "break", "worldwar", "worldpeace", "yesman"] },
-  { id: "world", title: "World, time & view", blurb: "Control simulation pace, chaos, god mode and diagnostics.", names: ["day", "speed", "chaos", "god", "observe", "debug", "fps"] },
+  { id: "military", title: "Resources & military", blurb: "Adjust manpower, treasury, readiness, forts and strikes.", names: ["troops", "coins", "heal", "forts", "nuke", "missile", "smite", "disarm", "mobilize", "bombard", "paratroop"] },
+  { id: "territory", title: "Territory & borders", blurb: "Redraw borders, subjects, revolts and control.", names: ["annex", "tag", "puppet", "liberate", "balkanize", "cleanborders", "revolt", "cede", "dmz", "scorchedearth", "rename", "color"] },
+  { id: "diplomacy", title: "Diplomacy & treaties", blurb: "Force wars, peace, alliances and AI acceptance.", names: ["war", "peace", "ally", "break", "worldwar", "worldpeace", "yesman", "coalition", "trust"] },
+  { id: "population", title: "Population", blurb: "Population, outbreaks, supply crises and sanctuary.", names: ["pop", "plague", "famine", "refugees"] },
+  { id: "leaders", title: "Leaders & court", blurb: "Commission generals, remove rulers and set personalities.", names: ["leader", "assassinate", "traits"] },
+  { id: "world", title: "World, time & view", blurb: "Control simulation pace, chaos, god mode and diagnostics.", names: ["day", "speed", "chaos", "god", "observe", "debug", "fps", "freeze"] },
 ];
 
 const byName = new Map(DEV_COMMANDS.map((c) => [c.name, c] as const));

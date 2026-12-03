@@ -189,4 +189,5 @@
 - [x] Add tab-scoped Tools unlock, Minecraft-style slash console with completion/history, menu quick actions and command guide; support solo and synchronized multiplayer; verify focused tests and live unlock/play.
 
 - [x] Fix chat command dispatch/replies, underscore country identifiers, and console slash handling; 33 focused tests pass.
-- [ ] Verify chat commands in a live multiplayer match (blocked: temporary test-player sign-in declined); full console browser check remains unconfirmed.
+- [ ] Verify chat commands in a live multiplayer match (blocked: temporary test-player sign-in declined).
+- [x] Add the 20 proposed Tools commands, free unrestricted nuclear targeting, and numbered missile launches (1–1000); 218 tests pass, build OK, and freeze/20 missiles/nuke verified in the live phone-sized solo console.

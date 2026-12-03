@@ -1,6 +1,7 @@
 // Pure Tools commands. UI state is returned as effects; online games execute through applyAction.
 import { godAnnex, godCoins, godTroops, godWorldPeace, godWorldWar } from "./god";
 import { godRevolt } from "./cultures";
+import { EXTRA_DEV_COMMANDS, executeExtraDevCommand } from "./extraDevCommands";
 import { launchNuke } from "./missiles";
 import { setChaosMode } from "./chaos";
 import { chaosIdentity } from "./chaosIdentity";
@@ -15,6 +16,7 @@ export interface DevContext { online?: boolean }
 export interface DevCommand { name: string; usage: string; description: string; example: string; aliases?: string[]; soloOnly?: boolean }
 
 export const DEV_COMMANDS: DevCommand[] = [
+  ...EXTRA_DEV_COMMANDS,
   { name: "help", usage: "/help [command]", description: "Show every command or detailed help for one.", example: "/help annex" },
   { name: "clear", usage: "/clear", description: "Clear this console's visible history.", example: "/clear" },
   { name: "list", usage: "/list [search]", description: "List living countries and their IDs.", example: "/list France" },
@@ -23,7 +25,7 @@ export const DEV_COMMANDS: DevCommand[] = [
   { name: "coins", usage: "/coins <amount> [country]", description: "Add treasury coins to a country.", example: "/coins 50k" },
   { name: "god", usage: "/god", description: "Toggle god mode for the local game.", example: "/god", soloOnly: true },
   { name: "heal", usage: "/heal [country]", description: "Restore division readiness, supply and recovery.", example: "/heal France", aliases: ["resupply"] },
-  { name: "nuke", usage: "/nuke <country>", description: "Launch a nuclear missile at a country's capital using normal costs and defences.", example: "/nuke France" },
+  { name: "nuke", usage: "/nuke <country|x y>", description: "Launch a free nuclear missile at any country (or x y coordinates), without troop, treaty or reload requirements.", example: "/nuke France" },
   { name: "forts", usage: "/forts <0-5> [country]", description: "Set every owned cell's fortification level.", example: "/forts 5 France" },
   { name: "annex", usage: "/annex <country>", description: "Annex a country into yours; spectators use two countries (first annexes second).", example: "/annex France" },
   { name: "tag", usage: "/tag <country>", description: "Take control of another country without resetting the world.", example: "/tag France", aliases: ["possess"], soloOnly: true },
@@ -75,7 +77,7 @@ function words(input: string): string[] {
 }
 function numberArg(raw: string | undefined): number | null {
   if (!raw) return null;
-  const m = /^(-?\d+(?:\.\d+)?)([km])?$/i.exec(raw);
+  const m = /^([+-]?\d+(?:\.\d+)?)([km])?$/i.exec(raw);
   if (!m) return null;
   const n = Number(m[1]) * (m[2]?.toLowerCase() === "k" ? 1_000 : m[2]?.toLowerCase() === "m" ? 1_000_000 : 1);
   return Number.isFinite(n) && Math.abs(n) <= 1_000_000_000 ? n : null;
@@ -133,6 +135,8 @@ export function executeDevCommand(s: GameState, actor: number, input: string, co
   if (def.soloOnly && context.online) return { text: `${def.usage} is solo-only; the shared match keeps its normal player and host rules.`, error: true };
   const local = localDevCommand(input, s);
   if (local) return local;
+  const extra = executeExtraDevCommand(s, actor, name, args, { one: (a, id) => one(s, a, id), pair: (a) => pair(s, a, actor), number: numberArg, capital: (id) => capitalCell(s, id) });
+  if (extra) return extra;
   if (name === "troops" || name === "coins") {
     const amount = numberArg(args[0]); const e = one(s, args.slice(1), actor);
     if (amount === null || !e) return { text: `Usage: ${def.usage}`, error: true };
@@ -145,9 +149,18 @@ export function executeDevCommand(s: GameState, actor: number, input: string, co
     return { text: `${e.name}: ${n} divisions fully ready and supplied.`, effects: { refresh: true } };
   }
   if (name === "nuke") {
-    const e = one(s, args, actor), by = s.empires[actor]; if (!e || !by?.alive) return { text: "Usage: /nuke <country> (you need a living country)", error: true };
-    const target = capitalCell(s, e.id); if (target < 0) return { text: `${e.name} has no targetable land.`, error: true };
-    const result = launchNuke(s, actor, target); return { text: typeof result === "string" ? result : `Nuclear missile launched at ${e.name}.`, error: typeof result === "string" };
+    if (s.noMissiles) return { text: "Missiles are off in this game", error: true };
+    let target = -1;
+    if (args.length === 2 && args.every(a => /^\d+$/.test(a))) {
+      const x = Number(args[0]), y = Number(args[1]);
+      if (x >= s.t.w || y >= s.t.h) return { text: "Off the map", error: true };
+      target = y * s.t.w + x;
+    } else { const e = one(s, args, actor); if (e) target = capitalCell(s, e.id); }
+    if (target < 0) return { text: "Usage: /nuke <country|x y>", error: true };
+    const by = s.empires[actor]?.alive ? actor : s.empires.find(e => e.alive && e.cells > 0)?.id;
+    if (by === undefined) return { text: "No launch country available.", error: true };
+    const result = launchNuke(s, by, target);
+    return { text: typeof result === "string" ? result : "Nuclear missile launched.", error: typeof result === "string" };
   }
   if (name === "forts") {
     const level = numberArg(args[0]), e = one(s, args.slice(1), actor);
@@ -221,7 +234,7 @@ function balkanize(s: GameState, id: number, parts: number): number {
     while (frontier.length && region.length < target) { const k = Math.floor(Math.random() * frontier.length), c = frontier[k]!; frontier[k] = frontier.at(-1)!; frontier.pop(); if (s.owner[c] === id) { region.push(c); add(c); } }
     const identity = chaosIdentity(s, `${parent.name} Free State ${p}`);
     const rebel: Empire = { ...parent, ...identity, id: s.empires.length, color: [...parent.color], cells: 0, troops: Math.max(2, parent.troops / parts), alive: true, isPlayer: false, revolt: { parent: id, tick: s.tick }, nextThink: s.tick + p };
-    delete rebel.flagIdentity; delete rebel.flagSvg; delete rebel.leaderDef; delete rebel.origName; delete rebel.origColor; delete rebel.origAllies;
+    delete rebel.toolsStatus; delete rebel.flagIdentity; delete rebel.flagSvg; delete rebel.leaderDef; delete rebel.origName; delete rebel.origColor; delete rebel.origAllies;
     s.empires.push(rebel);
     const cap = new Int32Array(s.empires.length).fill(-1); cap.set(s.capital); s.capital = cap;
     s.capitalCities.push(undefined); s.importantCities.push([]); s.peakCells.push(0); s.lastLost.push(s.tick); s.treasury.coins.push(0); s.treasury.fatigue.push(0); s.treasury.rate.push(0); s.treasury.cap.push(0); s.treasury.broke.push(0); s.flow.surge.push(0); s.cultures?.core.push(-1);
