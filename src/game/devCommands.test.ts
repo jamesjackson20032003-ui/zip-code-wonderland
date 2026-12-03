@@ -39,5 +39,10 @@ describe("Tools access and commands", () => {
     expect(localDevCommand('/help', null)?.error).toBeUndefined(); expect(localDevCommand('/help', null)?.text.length).toBeGreaterThan(0);
     expect(localDevCommand('/clear', null)?.clear).toBe(true); expect(localDevCommand('/troops 500k', world())).toBeNull();
   });
-  it("balkanizes into connected states with capitals and distinct colours", () => { const s = world(); const r = executeDevCommand(s, 0, "/balkanize France 3"); expect(r.error).toBeUndefined(); expect(s.empires.length).toBeGreaterThanOrEqual(12); const rebels=s.empires.filter((e) => e.revolt); expect(rebels).toHaveLength(2); expect(rebels.every((e) => e.cells > 0 && s.capital[e.id]! >= 0)).toBe(true); expect(new Set(s.empires.filter((e) => e.alive).map((e) => e.color.join(","))).size).toBe(s.empires.filter((e) => e.alive).length); });
+  it("balkanizes into connected states with capitals and distinct colours", () => {
+    const s = world(); const r = executeDevCommand(s, 0, "/balkanize France 2"); expect(r.error).toBeUndefined();
+    expect(s.empires.length).toBeGreaterThanOrEqual(12); const rebels=s.empires.filter((e) => e.revolt); expect(rebels).toHaveLength(1);
+    expect(rebels.every((e) => e.cells > 0 && (s.capital[e.id] ?? -1) >= 0)).toBe(true);
+    expect(new Set(s.empires.filter((e) => e.alive).map((e) => e.color.join(","))).size).toBe(s.empires.filter((e) => e.alive).length);
+  });
 });

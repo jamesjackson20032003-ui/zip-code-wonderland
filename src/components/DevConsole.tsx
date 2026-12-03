@@ -71,7 +71,7 @@ export function DevConsole({ game, actor, online, open, initial, onOpen, onClose
   const keyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Tab") {
       e.preventDefault();
-      const next = suggestion || completeDevCommand(normalizeDevInput(draft), stateRef.current).replace(/^\/+/, "");
+      const next = suggestion || completeDevCommand(draft, stateRef.current).replace(/^\/+/, "");
       if (next && next !== draft) { setDraft(next); setSuggestion(""); }
       else if (suggestions.length) setSuggestion(suggestions.map((s) => s.usage).join("   "));
     } else if (e.key === "ArrowUp") {
@@ -93,7 +93,7 @@ export function DevConsole({ game, actor, online, open, initial, onOpen, onClose
     <form className="flex items-center gap-1 border-t border-border p-1.5" onSubmit={(e) => { e.preventDefault(); submit(draft); }}>
       <span aria-hidden="true" className="pl-1 text-primary">/</span>
       <input ref={inputRef} aria-label="Tools command" autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={240} value={draft.replace(/^\/+/, "")} onChange={(e) => { setDraft(e.target.value.replace(/^\/+/, "")); setSuggestion(""); }} onKeyDown={keyDown} placeholder="help" className="min-w-0 flex-1 bg-transparent px-1 py-2 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground" />
-      <Button type="button" variant="ghost" size="icon" aria-label="Complete command" onClick={() => setDraft(completeDevCommand(normalizeDevInput(draft), stateRef.current).replace(/^\/+/, ""))}><ChevronDown /></Button><Button type="submit" size="icon" aria-label="Run Tools command" disabled={!draft.trim()}><Send /></Button>
+      <Button type="button" variant="ghost" size="icon" aria-label="Complete command" onClick={() => setDraft(completeDevCommand(draft, stateRef.current).replace(/^\/+/, ""))}><ChevronDown /></Button><Button type="submit" size="icon" aria-label="Run Tools command" disabled={!draft.trim()}><Send /></Button>
     </form>
   </section>;
 }

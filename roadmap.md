@@ -188,4 +188,5 @@
 - [x] Reduce late-game colour checks, timelapse allocation bursts, repeated Tokens map scans and defeated-country diplomacy; 121 focused tests pass, build OK, live 8x Chaos advanced into May 2028 with wars/alliances and no page errors. Sustained device FPS remains unmeasured; existing country-wide AI division caps retained.
 - [x] Add tab-scoped Tools unlock, Minecraft-style slash console with completion/history, menu quick actions and command guide; support solo and synchronized multiplayer; verify focused tests and live unlock/play.
 
-- [ ] Fix chat command dispatch/replies, underscore country identifiers, and console slash handling; run focused tests and live checks.
+- [x] Fix chat command dispatch/replies, underscore country identifiers, and console slash handling; 33 focused tests pass.
+- [ ] Verify chat commands in a live multiplayer match (blocked: temporary test-player sign-in declined); full console browser check remains unconfirmed.

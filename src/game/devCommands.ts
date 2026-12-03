@@ -56,7 +56,7 @@ const countryQuery = (name: string) => name.trim().replace(/_/g, " ").replace(/\
 export function countryNames(s: GameState): string[] { return s.empires.filter((e) => e.alive && e.cells > 0).map((e) => countryToken(e.name)); }
 
 export function completeDevCommand(input: string, s: GameState | null): string {
-  input = normalizeDevInput(input);
+  input = input.trim() ? `/${input.trimStart().replace(/^\/+/, "")}` : "";
   const parts = input.slice(1).match(/"[^"]*"|\S+/g) ?? [];
   if (!parts.length) return input;
   const candidates = parts.length === 1 && !input.endsWith(" ") ? [...commandMap.keys()] : s ? countryNames(s) : [];
