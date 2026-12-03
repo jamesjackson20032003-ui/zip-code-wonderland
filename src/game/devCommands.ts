@@ -50,11 +50,13 @@ export const DEV_COMMANDS: DevCommand[] = [
 
 const commandMap = new Map(DEV_COMMANDS.flatMap((c) => [c.name, ...(c.aliases ?? [])].map((name) => [name, c] as const)));
 export const findDevCommand = (name: string) => commandMap.get(name.toLowerCase());
-export function countryNames(s: GameState): string[] { return s.empires.filter((e) => e.alive && e.cells > 0).map((e) => e.name); }
+export const normalizeDevInput = (input: string) => input.trim() ? `/${input.trim().replace(/^\/+/, "")}` : "";
+const countryToken = (name: string) => name.trim().replace(/\s+/g, "_");
+const countryQuery = (name: string) => name.trim().replace(/_/g, " ").replace(/\s+/g, " ").toLowerCase();
+export function countryNames(s: GameState): string[] { return s.empires.filter((e) => e.alive && e.cells > 0).map((e) => countryToken(e.name)); }
 
 export function completeDevCommand(input: string, s: GameState | null): string {
-  if (!input.startsWith("/")) return input;
-  const quote = /"[^"]*$/.test(input);
+  input = normalizeDevInput(input);
   const parts = input.slice(1).match(/"[^"]*"|\S+/g) ?? [];
   if (!parts.length) return input;
   const candidates = parts.length === 1 && !input.endsWith(" ") ? [...commandMap.keys()] : s ? countryNames(s) : [];
@@ -63,8 +65,7 @@ export function completeDevCommand(input: string, s: GameState | null): string {
   const fragment = (parts[parts.length - 1] ?? "").replaceAll('"', "").toLowerCase();
   const match = candidates.filter((name) => name.toLowerCase().startsWith(fragment)).sort()[0];
   if (!match) return input;
-  const value = parts.length === 1 && start < 0 ? match : /\s/.test(match) || quote ? `"${match}"` : match;
-  return `${prefix}${value} `;
+  return `${prefix.replace(/"$/, "")}${match} `;
 }
 
 function words(input: string): string[] {
@@ -80,11 +81,11 @@ function numberArg(raw: string | undefined): number | null {
   return Number.isFinite(n) && Math.abs(n) <= 1_000_000_000 ? n : null;
 }
 function country(s: GameState, raw: string): Empire | null {
-  const q = raw.trim().toLowerCase();
+  const q = countryQuery(raw);
   if (!q) return null;
   if (/^\d+$/.test(q)) return s.empires[Number(q)]?.alive ? s.empires[Number(q)] : null;
   const alive = s.empires.filter((e) => e.alive && e.cells > 0);
-  return alive.find((e) => e.name.toLowerCase() === q) ?? alive.find((e) => (e.origName ?? "").toLowerCase() === q) ?? alive.find((e) => e.name.toLowerCase().startsWith(q)) ?? null;
+  return alive.find((e) => countryQuery(e.name) === q) ?? alive.find((e) => countryQuery(e.origName ?? "") === q) ?? alive.find((e) => countryQuery(e.name).startsWith(q)) ?? null;
 }
 function one(s: GameState, args: string[], actor: number): Empire | null { return country(s, args.join(" ")) ?? (args.length === 0 ? s.empires[actor] ?? null : null); }
 function pair(s: GameState, args: string[], actor: number): [number, number] | null {
@@ -104,24 +105,34 @@ function pairOrActor(s: GameState, args: string[], actor: number): [number, numb
 function onOff(raw: string | undefined, current: boolean): boolean | null { return raw === undefined ? !current : raw === "on" ? true : raw === "off" ? false : null; }
 function capitalCell(s: GameState, id: number): number { const cell = s.capital[id]; return cell !== undefined && cell >= 0 ? cell : s.owner.indexOf(id); }
 
+export function localDevCommand(input: string, s: GameState | null): DevResult | null {
+  const args = words(input.trim().replace(/^\/+/, ""));
+  const name = (args.shift() ?? "").toLowerCase();
+  if (name === "help") {
+    const topic = args.length ? findDevCommand(args[0] ?? "") : null;
+    if (args.length && !topic) return { text: `No help for “${args.join(" ")}”.`, error: true };
+    return { text: topic ? `${topic.usage}\n${topic.description}\nExample: ${topic.example}${topic.soloOnly ? "\nSolo only." : ""}` : DEV_COMMANDS.map((c) => `${c.usage} — ${c.description}${c.soloOnly ? " (solo)" : ""}`).join("\n") };
+  }
+  if (name === "clear") return { text: "", clear: true };
+  if (name !== "list" && name !== "stats") return null;
+  if (!s) return { text: "The map is still loading.", error: true };
+  if (name === "list") {
+    const q = countryQuery(args.join(" "));
+    const list = s.empires.filter((e) => e.alive && e.cells > 0 && (!q || countryQuery(e.name).includes(q))).map((e) => `#${e.id} ${countryToken(e.name)}${countryToken(e.name) !== e.name ? ` (${e.name})` : ""} · ${e.cells} land · ${Math.round(e.troops).toLocaleString()} troops`);
+    return { text: list.slice(0, 30).join("\n") + (list.length > 30 ? `\n… ${list.length - 30} more` : "") || "No matching living countries." };
+  }
+  if (name === "stats") return { text: `Day ${s.tick} · ${s.empires.filter((e) => e.alive).length} countries · ${s.wars.size} wars · ${s.offensives.length} armies · ${s.tokens?.divisions.length ?? 0} divisions · ${s.fleets.length} transports` };
+  return null;
+}
+
 export function executeDevCommand(s: GameState, actor: number, input: string, context: DevContext = {}): DevResult {
   const args = words(input.trim().replace(/^\/+/, ""));
   const name = (args.shift() ?? "").toLowerCase();
   const def = findDevCommand(name);
   if (!def) return { text: `Unknown command /${name || "…"}. Try /help.`, error: true };
   if (def.soloOnly && context.online) return { text: `${def.usage} is solo-only; the shared match keeps its normal player and host rules.`, error: true };
-  if (name === "help") {
-    const topic = args.length ? findDevCommand(args[0]!) : null;
-    if (args.length && !topic) return { text: `No help for “${args.join(" ")}”.`, error: true };
-    return { text: topic ? `${topic.usage}\n${topic.description}\nExample: ${topic.example}${topic.soloOnly ? "\nSolo only." : ""}` : DEV_COMMANDS.map((c) => `${c.usage} — ${c.description}${c.soloOnly ? " (solo)" : ""}`).join("\n") };
-  }
-  if (name === "clear") return { text: "", clear: true };
-  if (name === "list") {
-    const q = args.join(" ").toLowerCase();
-    const list = s.empires.filter((e) => e.alive && e.cells > 0 && (!q || e.name.toLowerCase().includes(q))).map((e) => `#${e.id} ${e.name} · ${e.cells} land · ${Math.round(e.troops).toLocaleString()} troops`);
-    return { text: list.slice(0, 30).join("\n") + (list.length > 30 ? `\n… ${list.length - 30} more` : "") || "No matching living countries." };
-  }
-  if (name === "stats") return { text: `Day ${s.tick} · ${s.empires.filter((e) => e.alive).length} countries · ${s.wars.size} wars · ${s.offensives.length} armies · ${s.tokens?.divisions.length ?? 0} divisions · ${s.fleets.length} transports` };
+  const local = localDevCommand(input, s);
+  if (local) return local;
   if (name === "troops" || name === "coins") {
     const amount = numberArg(args[0]); const e = one(s, args.slice(1), actor);
     if (amount === null || !e) return { text: `Usage: ${def.usage}`, error: true };
@@ -146,7 +157,7 @@ export function executeDevCommand(s: GameState, actor: number, input: string, co
     return { text: `${e.name}: ${n} cells set to fort level ${level}.`, effects: { refresh: true } };
   }
   if (name === "annex" || name === "puppet") {
-    const ids = pairOrActor(s, args, actor); if (!ids) return { text: `Usage: ${def.usage}; quote multi-word names.`, error: true };
+    const ids = pairOrActor(s, args, actor); if (!ids) return { text: `Usage: ${def.usage}; use underscores for multi-word names.`, error: true };
     const text = name === "annex" ? godAnnex(s, ids[0], ids[1]) : (makePuppet(s, ids[0], ids[1]), `${s.empires[ids[0]]!.name} subjugates ${s.empires[ids[1]]!.origName ?? s.empires[ids[1]]!.name}`);
     ensureUniqueColors(s); return { text, effects: { refresh: true } };
   }
@@ -173,7 +184,7 @@ export function executeDevCommand(s: GameState, actor: number, input: string, co
     return { text: `${e.name}: ${n} isolated cells cleaned.`, effects: { refresh: true } };
   }
   if (["war", "peace", "ally", "break"].includes(name)) {
-    const ids = pairOrActor(s, args, actor); if (!ids) return { text: `Usage: ${def.usage}; quote multi-word names.`, error: true };
+    const ids = pairOrActor(s, args, actor); if (!ids) return { text: `Usage: ${def.usage}; use underscores for multi-word names.`, error: true };
     const text = name === "war" ? godWar(s, ...ids) : name === "peace" ? godPeace(s, ...ids) : name === "ally" ? godAlly(s, ...ids) : godBreak(s, ...ids);
     return { text, effects: { refresh: true } };
   }

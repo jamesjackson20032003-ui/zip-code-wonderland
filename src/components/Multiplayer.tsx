@@ -29,6 +29,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { syncGarrisons } from '@/game/tokens';
 import { SnapshotReader, playerLabel, type Snapshot } from '@/multiplayer/snapshots';
 import type { SyncStats } from '@/multiplayer/sync';
+import { findDevCommand, localDevCommand, normalizeDevInput } from '@/game/devCommands';
 type Room = Database['public']['Tables']['game_rooms']['Row'];
 type Member = Database['public']['Tables']['game_members']['Row'];
 const scenarios = SCENARIOS.filter(s=>s.empires.length>=2);
@@ -135,7 +136,7 @@ export function Multiplayer({onClose,onGuide,onSession}:{onClose:()=>void;onGuid
     worker.onmessage=event=>{
       const message=event.data,hostId=roomRef.current?.host_id??'',hosting=hostId===user;
       if(message.kind==='error'){setError(`Multiplayer stopped: ${message.text}`);return;}
-      if(message.kind==='notice'){if(message.countryId===myCountryRef.current){toast(message.text);window.dispatchEvent(new CustomEvent('landgrab:tools-result',{detail:message.text}));}return;}
+      if(message.kind==='notice'){if(message.countryId===myCountryRef.current){setChat(c=>[...c.slice(-49),{from:'System',text:message.text}]);toast(message.text);window.dispatchEvent(new CustomEvent('landgrab:tools-result',{detail:message.text}));}return;}
       if(message.kind==='sync'){syncStats.current=message.stats as SyncStats;return;}
       if(message.kind==='delta'){
         if(!hosting||!(message.bytes instanceof Uint8Array))return;
@@ -237,7 +238,17 @@ export function Multiplayer({onClose,onGuide,onSession}:{onClose:()=>void;onGuid
     if(lastHost.current&&id&&lastHost.current!==id&&playingNow){const n=players.find(p=>p.user_id===id)?.name??'Another player';toast(id===user?'The host left — you are now hosting the game':`The host left — ${n} is now hosting`);}
     lastHost.current=id;
   },[room?.host_id]);
-  const say=()=>{const text=draft.trim().slice(0,200);if(!text)return;setDraft('');if(host){const from=me?.name??'Host';setChat(c=>[...c.slice(-49),{from,text}]);for(const p of peers.current.values())p.send({kind:'chat-msg',from,text});}else peers.current.get(room?.host_id??'')?.send({kind:'chat',text});};
+  const say=()=>{const text=draft.trim().slice(0,200);if(!text)return;setDraft('');
+    if(text.startsWith('/')){
+      const command=normalizeDevInput(text), local=localDevCommand(command,world.current);
+      if(local?.clear){setChat([]);return;}
+      setChat(c=>[...c.slice(-49),{from:'You',text:command}]);
+      const def=findDevCommand(command.slice(1).split(/\s+/)[0]??'');
+      const reply=local?.text??(!def?'Unknown command. Try /help.':def.soloOnly?`${def.usage} is solo-only in a shared match.`:!playingNow?'Start the match before using world commands.':myCountry===null?'Choose a country before issuing orders.':!simulation.current||(!host&&!connected.has(room?.host_id??''))?'Waiting for the host connection.':null);
+      if(reply!==null){setChat(c=>[...c.slice(-49),{from:'System',text:reply}]);return;}
+      send({type:'tools',command});return;
+    }
+    if(host){const from=me?.name??'Host';setChat(c=>[...c.slice(-49),{from,text}]);for(const p of peers.current.values())p.send({kind:'chat-msg',from,text});}else peers.current.get(room?.host_id??'')?.send({kind:'chat',text});};
   const send=(action:Action)=>{if(me?.country_id===null||me?.country_id===undefined)return;if(host&&world.current){simulation.current?.postMessage({kind:'action',countryId:me.country_id,action});}else peers.current.get(room?.host_id??'')?.send({kind:'action',action});};
   const click=(cell:number)=>{const s=world.current;if(!s)return;setSelected(cell);if(room?.status!=='playing')return;if(mode==='missile'){send({type:'missile',cell,share});setMode('attack');return;}const id=s.owner[cell];if(id!==undefined&&id>=0)setCountryOpen(id);};
   const leave=()=>void run(async()=>{if(room)await lobby('leave');onClose();});
@@ -292,7 +303,7 @@ export function Multiplayer({onClose,onGuide,onSession}:{onClose:()=>void;onGuid
         <div className="flex gap-2"><Button className="flex-1" variant="secondary" disabled={!activeWorld} onClick={watch}>Spectate</Button><Button variant="ghost" onClick={leave}><LogOut/>Leave</Button></div>
       </section></div>;})()}
     <Dialog open={chatOpen} onOpenChange={setChatOpen}><DialogContent className="max-h-[85dvh] w-[calc(100%_-_1rem)] rounded-lg"><DialogHeader><DialogTitle>Multiplayer</DialogTitle><DialogDescription>Room {room?.code} · {players.length}/10 players · {scenario.name}</DialogDescription></DialogHeader><div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>void copyCode()}><Copy/>Room {room?.code}</Button><Button size="sm" variant="outline" onClick={invite}><Users/>Copy invite</Button>{playing&&<Button size="sm" variant={showSync?'default':'outline'} onClick={()=>setShowSync(v=>!v)}>Sync info</Button>}{playing&&<Button size="sm" variant="outline" disabled={busy} onClick={leave}><LogOut/>Leave game</Button>}</div>{playing&&showSync&&(()=>{const s=syncStats.current;return <dl className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-md border border-border bg-muted/40 p-2 font-mono text-xs"><dt className="text-muted-foreground">Status</dt><dd className="text-right capitalize">{s.status} ({s.role})</dd><dt className="text-muted-foreground">Server tick</dt><dd className="text-right">{s.serverTick}</dd><dt className="text-muted-foreground">Client tick</dt><dd className="text-right">{s.clientTick}</dd><dt className="text-muted-foreground">Ticks behind</dt><dd className="text-right">{s.ticksBehind}</dd><dt className="text-muted-foreground">Time offset</dt><dd className="text-right">{s.timeOffsetMs} ms</dd><dt className="text-muted-foreground">Packets</dt><dd className="text-right">{s.packetsReceived} · {s.gameSpeed}×</dd></dl>;})()}<ul className="divide-y divide-border">{players.map(p=>{const e=p.country_id===null?undefined:activeWorld?.empires[p.country_id];return <li key={p.user_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-1.5 text-sm"><span className="min-w-0 truncate"><b>{p.name}</b>{p.user_id===user?' (you)':''} · {e?.name??'—'}</span><span className="text-xs text-muted-foreground">{p.user_id===room?.host_id?'Host · ':''}{p.user_id!==user&&(host||p.user_id===room?.host_id)&&!connected.has(p.user_id)?'Connecting · ':''}{e?(e.alive?`${e.cells} land`:'Defeated'):''}</span></li>;})}</ul>
-      <div role="log" aria-live="polite" className="max-h-[40dvh] min-h-24 space-y-2 overflow-y-auto break-words text-sm">{chat.length===0?<p className="text-muted-foreground">No messages yet</p>:chat.map((m,i)=><p key={i}><b>{m.from}:</b> {m.text}</p>)}</div><form className="flex min-w-0 gap-2" onSubmit={e=>{e.preventDefault();say();}}><Input aria-label="Chat message" placeholder="Message" maxLength={200} value={draft} onChange={e=>setDraft(e.target.value)} className="min-w-0"/><Button size="icon" type="submit" title="Send message" aria-label="Send message" disabled={!draft.trim()}><Send/></Button></form>
+      <div role="log" aria-live="polite" className="max-h-[40dvh] min-h-24 space-y-2 overflow-y-auto whitespace-pre-wrap break-words text-sm">{chat.length===0?<p className="text-muted-foreground">No messages yet</p>:chat.map((m,i)=><p key={i}><b>{m.from}:</b> {m.text}</p>)}</div><form className="flex min-w-0 gap-2" onSubmit={e=>{e.preventDefault();say();}}><Input aria-label="Chat message" placeholder="Message" maxLength={200} value={draft} onChange={e=>setDraft(e.target.value)} className="min-w-0"/><Button size="icon" type="submit" title="Send message" aria-label="Send message" disabled={!draft.trim()}><Send/></Button></form>
     </DialogContent></Dialog>
   </div>;
 }
