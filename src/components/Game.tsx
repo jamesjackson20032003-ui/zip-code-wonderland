@@ -164,6 +164,7 @@ export function Game() {
   const [myMaps, setMyMaps] = useState<CustomMapData[]>([]);
   const [hudMin, setHudMin] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuTab, setMenuTab] = useState<"game" | "display" | "guide" | "tools">("game");
   const [toolsUnlocked, setToolsUnlocked] = useState(false);
   const [toolsUnlockOpen, setToolsUnlockOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -227,7 +228,7 @@ export function Game() {
   const splitUnitRef = useRef<number | null>(null);
   const pendingSplitRef = useRef<number[]>([]);
   const pausedRef = useRef(false);
-  useEffect(() => { pausedRef.current = paused || replayOpen || menuOpen || customOpen || !!studio || (multiplayer && !onlineRef.current) || guideChapter !== null || toolsGuideOpen || titleOpen || toolsOpen || toolsUnlockOpen; }, [titleOpen, paused, replayOpen, menuOpen, customOpen, studio, multiplayer, guideChapter, toolsGuideOpen, toolsOpen, toolsUnlockOpen]);
+  useEffect(() => { pausedRef.current = paused || replayOpen || (menuOpen && menuTab !== "tools") || customOpen || !!studio || (multiplayer && !onlineRef.current) || guideChapter !== null || toolsGuideOpen || titleOpen || toolsUnlockOpen; }, [titleOpen, paused, replayOpen, menuOpen, menuTab, customOpen, studio, multiplayer, guideChapter, toolsGuideOpen, toolsUnlockOpen]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target;
@@ -286,7 +287,6 @@ export function Game() {
   useEffect(() => { if (displayLoaded.current) saveDisplaySettings(display); }, [display]);
   const displayRef = useRef(display);
   displayRef.current = display;
-  const [menuTab, setMenuTab] = useState<"game" | "display" | "guide" | "tools">("game");
   const [tutorialAsk, setTutorialAsk] = useState(false);
   const [perfTier, setPerfTier] = useState<PerfTier>("high");
   const [perfAsk, setPerfAsk] = useState(false);
@@ -1471,13 +1471,13 @@ export function Game() {
             <button disabled={phase !== "play"} onClick={() => { const g = gameRef.current; if (!g) return; if (onlineRef.current) { onlineRef.current.send({ type: "silo" }); return; } const r = buildSilo(g, 0); toast(typeof r === "string" ? r : "Silo built"); }} className="truncate rounded-md border border-border px-1.5 py-1 text-[10px] font-semibold uppercase tracking-wide hover:text-primary disabled:opacity-40">Silo ({(CONFIG.missiles.siloCost * 1000).toLocaleString("en-US")})</button>
             <button disabled={phase !== "play"} onClick={() => { const g = gameRef.current; if (!g) return; if (onlineRef.current) { onlineRef.current.send({ type: "sam" }); return; } const r = buildSam(g, 0); toast(typeof r === "string" ? r : "SAM site built"); }} className="truncate rounded-md border border-border px-1.5 py-1 text-[10px] font-semibold uppercase tracking-wide hover:text-primary disabled:opacity-40">SAM ({(CONFIG.missiles.samCost * 1000).toLocaleString("en-US")})</button>
             <button disabled={phase !== "play" || (aiming !== "single" && (snap?.troops ?? 0) < CONFIG.missiles.cost)} aria-pressed={aiming === "single"} onClick={() => { const next = aiming === "single" ? false : "single" as const; aimRef.current = next; uiRef.current.aim = null; setAiming(next); if (next) toast("Tap the map to choose a missile target"); }} className={`truncate rounded-md border px-1.5 py-1 text-[10px] font-semibold uppercase tracking-wide disabled:opacity-40 ${aiming === "single" ? "border-primary bg-primary text-primary-foreground" : "border-border hover:text-primary"}`}>{aiming === "single" ? "Cancel aim" : `Missile (${(CONFIG.missiles.cost * 1000).toLocaleString("en-US")})`}</button>
-            <Button variant={aiming === "nuke" ? "default" : "outline"} disabled={phase !== "play"} aria-pressed={aiming === "nuke"} onClick={() => {
+            <Button variant={aiming === "nuke" ? "default" : "outline"} disabled={phase !== "play" || (aiming !== "nuke" && (snap?.troops ?? 0) < CONFIG.missiles.nukeCost)} aria-pressed={aiming === "nuke"} onClick={() => {
               const g = gameRef.current;
               if (!g) return;
               const next = aiming === "nuke" ? false : "nuke" as const;
               aimRef.current = next; uiRef.current.aim = null; setAiming(next);
               if (next) setMsg("Choose a nuke target");
-            }} className="h-auto min-w-0 truncate px-1.5 py-1 text-[10px] font-semibold uppercase">{aiming === "nuke" ? "Cancel nuke" : "Nuke (free)"}</Button>
+            }} className="h-auto min-w-0 truncate px-1.5 py-1 text-[10px] font-semibold uppercase">{aiming === "nuke" ? "Cancel nuke" : `Nuke (${CONFIG.missiles.nukeCost / 1000}M)`}</Button>
             <button disabled={phase !== "play"} aria-pressed={autoMissiles} onClick={() => { const g = gameRef.current; if (!g) return; const next = !autoMissiles; if (onlineRef.current) onlineRef.current.send({ type: "autoMissiles", on: next }); else { setAutoMissiles(g, 0, next);  } setAutoMissilesUi(next); }} className={`truncate rounded-md border px-1.5 py-1 text-[10px] font-semibold uppercase tracking-wide disabled:opacity-40 ${autoMissiles ? "border-primary bg-primary text-primary-foreground" : "border-border hover:text-primary"}`}>Auto {autoMissiles ? "on" : "off"}</button>
           </div>
           </>)}
@@ -1556,7 +1556,7 @@ export function Game() {
       </div>}
       {replayOpen && recordingRef.current && <Suspense fallback={<div className="fixed inset-0 z-[120] grid place-items-center bg-background">Opening timelapse…</div>}><TimelapseModal live={replaySnapshot(recordingRef.current)} onClose={() => setReplayOpen(false)} /></Suspense>}
       {menuOpen && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/70 backdrop-blur-sm">
+        <div className={`absolute inset-0 z-50 flex items-center justify-center ${menuTab === "tools" ? "bg-background/25" : "bg-background/70 backdrop-blur-sm"}`}>
           <div role="dialog" aria-modal="true" aria-labelledby="menu-title" className="hud-panel flex max-h-[90dvh] w-80 max-w-[calc(100vw-1.5rem)] flex-col gap-2 overflow-y-auto p-4">
             <h2 id="menu-title" className="mb-1 text-center text-lg font-semibold">{menuTab === "display" ? "Settings" : menuTab === "guide" ? "Guide" : menuTab === "tools" ? "Tools" : "Menu"}</h2>
             <Button onClick={() => { if (menuTab !== "game") setMenuTab("game"); else setMenuOpen(false); }}><X />Return</Button>

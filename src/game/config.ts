@@ -74,8 +74,8 @@ export const CONFIG = {
   // siloFireEvery 140 = one shot per silo every 14s; craters fade out over craterTicks (20s).
   missiles: { cost: 1, cooldownTicks: 0, siloCost: 20, siloMax: Infinity, siloFireEvery: 140, cellsPerTick: 5, craterRadius: 3, craterTicks: 200,
     flashTicks: 100, blastRadius: 6, cityDamage: 2000,
-    // Nuclear warhead: 5,000,000 troops, a 10x blast, and a conventional-radius unclaimed core.
-    nukeCost: 5000, nukeBlastMultiplier: 10, nukeCraterRadius: 15, nukeCraterTicks: 300, nukeFlashTicks: 250,
+    // Nuclear warhead: 3,000,000 troops, a 10x blast, and a conventional-radius unclaimed core.
+    nukeCost: 3000, nukeBlastMultiplier: 10, nukeCraterRadius: 15, nukeCraterTicks: 300, nukeFlashTicks: 250,
     // Missiles alone can only push a city siege to this share of surrender; ground troops must finish it.
     siegeCapShare: 0.7,
     // Enemy front cells in the blast that touch the attacker's land are seized (non-city), at most this many.

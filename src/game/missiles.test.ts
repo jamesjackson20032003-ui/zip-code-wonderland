@@ -127,6 +127,7 @@ describe("missile blast", () => {
 describe("nuclear warheads", () => {
   it("creates a nuclear explosion over water without turning water into land", () => {
     const s = game(), target = 5 * 40 + 30;
+    s.empires[0].troops = 3000;
     s.t.terrain[target] = SEA;
     const missile = launchNuke(s, 0, target);
     if (typeof missile === "string") throw new Error(missile);
@@ -137,25 +138,29 @@ describe("nuclear warheads", () => {
     expect(missileState(s).craters[0]?.cell).toBe(target);
     expect(s.t.terrain[target]).toBe(SEA);
   });
-  it("needs no troops and never consumes reserve or deployed troops", () => {
-    const s = game(); s.empires[0].troops = 0;
+  it("costs a fixed 3,000,000 troops without consuming deployed troops", () => {
+    const s = game(); s.empires[0].troops = 2999;
     s.offensives.push({ id: 1, from: 0, troops: 10000 } as never);
+    expect(launchNuke(s, 0, 30)).toBe("Need 3,000,000 troops");
+    s.empires[0].troops = 3500;
     expect(typeof launchNuke(s, 0, 30)).not.toBe("string");
-    expect(s.empires[0].troops).toBe(0);
+    expect(s.empires[0].troops).toBe(500);
     expect(s.offensives[0]?.troops).toBe(10000);
     expect(launchNuke(s, 0, -1)).toBe("Off the map");
   });
   it("allows own and allied targets and keeps the 10x nuclear radius", () => {
-    const s = withFoe(); s.allies.add(1); s.empires[0].troops = 0;
+    const s = withFoe(); s.allies.add(1); s.empires[0].troops = 6000;
     expect(typeof launchNuke(s, 0, s.capital[0])).not.toBe("string");
     expect(typeof launchNuke(s, 0, 230)).not.toBe("string");
     expect(missileReach(s).nukeBlastRadius).toBe(missileReach(s).blastRadius * 10);
     expect(s.empires[0].troops).toBe(0);
   });
-  it("has zero price regardless of troop cap", () => {
+  it("has a fixed 3M price regardless of troop cap, while dev-menu nukes stay free", () => {
     const s = game(); s.empires[0].cells = 10; s.empires[0].troops = 0;
-    expect(nukePrice(s, 0)).toBe(0);
-    expect(typeof launchNuke(s, 0, 230)).not.toBe("string");
+    expect(nukePrice(s, 0)).toBe(3000);
+    expect(launchNuke(s, 0, 230)).toBe("Need 3,000,000 troops");
+    expect(typeof launchNuke(s, 0, 230, true)).not.toBe("string");
+    expect(s.empires[0].troops).toBe(0);
   });
 
   it("makes the normal-radius land core unclaimed while preserving ownership outside it", () => {
@@ -169,6 +174,7 @@ describe("nuclear warheads", () => {
     s.townAt = new Int16Array(s.owner.length).fill(-1); s.townAt[target] = 0;
     s.tokens ??= { divisions: [], garrisons: [], nextId: 1 };
     s.tokens.divisions.push({ id: 1, empire: 1, cell: target, strength: 100 } as never);
+    s.empires[0].troops = 3000;
     const missile = launchNuke(s, 0, target);
     if (typeof missile === "string") throw new Error(missile);
     s.tick = missile.impactTick; stepMissiles(s);

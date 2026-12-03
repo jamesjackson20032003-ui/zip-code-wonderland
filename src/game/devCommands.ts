@@ -159,7 +159,7 @@ export function executeDevCommand(s: GameState, actor: number, input: string, co
     if (target < 0) return { text: "Usage: /nuke <country|x y>", error: true };
     const by = s.empires[actor]?.alive ? actor : s.empires.find(e => e.alive && e.cells > 0)?.id;
     if (by === undefined) return { text: "No launch country available.", error: true };
-    const result = launchNuke(s, by, target);
+    const result = launchNuke(s, by, target, true);
     return { text: typeof result === "string" ? result : "Nuclear missile launched.", error: typeof result === "string" };
   }
   if (name === "forts") {

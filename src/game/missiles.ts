@@ -77,24 +77,27 @@ export function launchBlock(s: GameState, by: number, target: number, fromCell?:
   return null;
 }
 
-function fire(s: GameState, by: number, target: number, from: number, kind: MissileKind = "conventional"): Missile {
+function fire(s: GameState, by: number, target: number, from: number, kind: MissileKind = "conventional", free = false): Missile {
   const ms = missileState(s), m = CONFIG.missiles, w = s.t.w;
   const dist = Math.hypot((from % w) - (target % w), ((from / w) | 0) - ((target / w) | 0));
   const missile: Missile = { id: ms.nextId++, owner: by, from, target, launchTick: s.tick, impactTick: s.tick + Math.max(1, Math.ceil(dist / missileReach(s).cellsPerTick)), kind };
-  s.empires[by].troops -= kind === "nuke" ? nukePrice(s, by) : m.cost;
+  if (!free) s.empires[by].troops -= kind === "nuke" ? nukePrice(s, by) : m.cost;
   ms.inFlight.push(missile);
   ms.lastLaunch.set(by, s.tick);
   return missile;
 }
 
-/** Nuclear launches never consume troops. */
-export function nukePrice(_s: GameState, _by: number): number { return 0; }
+/** Nuclear warheads cost a fixed 3,000,000 troops (3,000 internal units). */
+export function nukePrice(_s: GameState, _by: number): number { return CONFIG.missiles.nukeCost; }
 /** Nuclear targets may be any map cell, including own land, allies and water. */
-export function nukeBlock(s: GameState, by: number, target: number): string | null {
-  if (s.phase !== "play" || !s.empires[by]?.alive) return "Game not running";
+export function nukeBlock(s: GameState, by: number, target: number, free = false): string | null {
+  const e = s.empires[by];
+  if (s.phase !== "play" || !e?.alive) return "Game not running";
   if (s.noMissiles) return "Missiles are off in this game";
   if (!Number.isInteger(target) || target < 0 || target >= s.owner.length) return "Off the map";
   if (launchCell(s, by) < 0) return "No capital to launch from";
+  const price = free ? 0 : nukePrice(s, by);
+  if (e.troops < price) return `Need ${(price * 1000).toLocaleString("en-US")} troops`;
   return null;
 }
 /** Free Tools barrage; bounded to protect the match from accidental enormous allocations. */
@@ -102,7 +105,7 @@ export function launchToolsMissiles(s: GameState, by: number, target: number, co
   if (!Number.isInteger(count) || count < 1 || count > 1000) return "Choose 1–1000 missiles";
   const owner = s.empires[by]?.alive ? by : s.empires.find(e => e.alive && e.cells > 0)?.id;
   if (owner === undefined) return "No launch country available";
-  const block = nukeBlock(s, owner, target); if (block) return block;
+  const block = nukeBlock(s, owner, target, true); if (block) return block;
   const out: Missile[] = [], ms = missileState(s), from = launchCell(s, owner), w = s.t.w;
   const distance = Math.hypot(from % w - target % w, Math.floor(from / w) - Math.floor(target / w));
   for (let i = 0; i < count; i++) {
@@ -122,10 +125,10 @@ export function launchMissile(s: GameState, by: number, target: number, fromCell
 }
 
 /** Launch a nuclear warhead. SAM interception works exactly as for conventional missiles. */
-export function launchNuke(s: GameState, by: number, target: number): Missile | string {
-  const block = nukeBlock(s, by, target);
+export function launchNuke(s: GameState, by: number, target: number, free = false): Missile | string {
+  const block = nukeBlock(s, by, target, free);
   if (block) return block;
-  const missile = fire(s, by, target, launchCell(s, by), "nuke");
+  const missile = fire(s, by, target, launchCell(s, by), "nuke", free);
   msg(s, `${s.empires[by].name} launches a nuclear warhead`);
   return missile;
 }
